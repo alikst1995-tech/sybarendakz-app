@@ -67,6 +67,20 @@ main { padding: 4px 16px 16px; }
 .b-booked { background: var(--amber-soft); color: var(--amber); }
 .b-paid { background: var(--green-soft); color: var(--green); }
 .b-cancel { background: var(--red-soft); color: var(--red); }
+/* Две брони на одни даты: первый блок на главной, красный и мигает */
+.clash { border-radius: var(--r); padding: 14px 16px; margin: 6px 0 14px; background: #d92d35; color: #fff; }
+.clash.sure { animation: clash 1.2s ease-in-out infinite; }
+.clash.ask { background: var(--amber-soft); color: var(--text); }
+.clash .ct { display: flex; align-items: center; gap: 8px; font-size: 17px; font-weight: 800; letter-spacing: -.01em; }
+.clash .cd { font-size: 15px; font-weight: 700; margin-top: 6px; }
+.clash .cl { font-size: 14px; margin-top: 4px; }
+.clash .cl.tap { text-decoration: underline; text-underline-offset: 3px; }
+.clash .btn { background: #fff; color: #b3131b; }
+.clash.sure .btns .btn.sec { background: rgba(0,0,0,.3) !important; color: #fff !important; }
+.clash.ask .btn { background: var(--card); color: var(--red); } .clash.ask .btn.sec { background: var(--accent); color: var(--on-accent); }
+@keyframes clash { 0%, 100% { background: #d92d35; box-shadow: 0 0 0 0 rgba(217,45,53,.65); } 50% { background: #8f1219; box-shadow: 0 0 0 10px rgba(217,45,53,0); } }
+@media (prefers-reduced-motion: reduce) { .clash.sure { animation: none; box-shadow: 0 0 0 3px #ffd166; } }
+table.cal td.bk.dbl { background: #d92d35; color: #fff; animation: clash 1.2s ease-in-out infinite; }
 .warn { color: var(--amber); } .bad { color: var(--red); } .good { color: var(--green); }
 button.btn { border: 0; border-radius: 14px; padding: 12px 16px; font: 700 15px Manrope, sans-serif; background: var(--accent); color: var(--on-accent); display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
 button.btn.sec { background: var(--soft); color: var(--text); }
@@ -784,12 +798,29 @@ function section(title, items, render, emptyText, dot) {
 }
 function skeleton(n) { var h = ''; for (var i = 0; i < (n || 3); i++) h += '<div class="skel"></div>'; return h; }
 function greet() { var h = new Date().getHours(); return h < 5 ? 'Доброй ночи' : h < 12 ? 'Доброе утро' : h < 18 ? 'Добрый день' : 'Добрый вечер'; }
+// Две брони на одни даты. sure — точно две брони (мигает), иначе даты совпали один в один и надо спросить.
+function clashCard(c) {
+  var ask = c.k && c.state === 'new';
+  return '<div class="clash ' + (c.sure ? 'sure' : 'ask') + '" role="alert"><div class="ct">' + (c.sure ? '🚨 Две брони: ' : '❓ Проверь Booking: ') + esc(c.label) + '</div>' +
+    '<div class="cd">' + (c.k ? 'Booking: ' : 'Пересекаются: ') + dm(c.from) + ' → ' + dm(c.to) + '</div>' +
+    c.bookings.map(function (b) { return '<div class="cl tap" onclick="openBooking(' + b.id + ')">Бронь #' + b.id + ': ' + dm(b.checkIn) + ' → ' + dm(b.checkOut) + (b.guest ? ', ' + esc(b.guest) : b.source ? ', ' + esc(b.source) : '') + '</div>'; }).join('') +
+    '<div class="cl">' + (!c.k ? 'Перенеси или отмени одну из броней.' : c.state === 'guest' ? 'Это гость с Booking. Перенеси или отмени одну из броней.' :
+      c.sure ? 'Есть ли на Booking гость на эти даты?' : 'Даты как у нашей брони. Это закрыли мы сами или там гость?') + '</div>' +
+    (c.k ? '<div class="btns"><button class="btn sec" onclick="clashSet(\'' + c.apt + '\', \'' + c.k + '\', \'mine\')">Это я закрыл</button>' +
+      (ask ? '<button class="btn" onclick="clashSet(\'' + c.apt + '\', \'' + c.k + '\', \'guest\')">Это гость</button>' : '') + '</div>' : '') + '</div>';
+}
+function clashSet(apt, k, state) {
+  confirmAsk(state === 'mine' ? 'Точно? На Booking на эти даты нет гостя, вы сами их закрыли?' : 'На Booking на эти даты есть гость?').then(function (ok) {
+    if (ok) bg('clashSet', { apt: apt, k: k, state: state }, state === 'mine' ? 'Отмечено: закрыли мы' : 'Отмечено: двое гостей', { cacheKey: ckey('home', {}) });
+  });
+}
 function renderToday() {
   setMain(skeleton(4));
   load('home', {}, function (t) {
     var name = (S.init.user.name || '').split(' ')[0];
     var todo = t.cleanings.filter(function (c) { return !c.done; });
-    var html = '<div class="hero"><div class="hi">' + greet() + (name ? ', ' + esc(name) : '') + '</div>' +
+    var clashes = t.clashes || [];
+    var html = clashes.filter(function (c) { return c.sure; }).map(clashCard).join('') + '<div class="hero"><div class="hi">' + greet() + (name ? ', ' + esc(name) : '') + '</div>' +
       '<div class="day">' + d(t.date).getDate() + ' ' + MONTHS_GEN[d(t.date).getMonth()] + ', ' + WD_FULL[d(t.date).getDay()] + '</div><div class="stats">' +
       '<div class="stat tap" onclick="listSheet(\'living\')"><b>' + t.living + ' из ' + t.apartments + '</b><span>занято сегодня ›</span></div>' +
       '<div class="stat tap" onclick="listSheet(\'deposits\')"><b>' + fmtK(t.depositsHeld) + '</b><span>депозиты, ₸ ›</span></div>' +
@@ -800,6 +831,7 @@ function renderToday() {
       tile('owners', 'key', 'Хозяева', t.ownerDue ? money(t.ownerDue) : 'долгов нет', t.ownerDue ? 'отдать сейчас' : t.ownerNext ? 'следующая ' + dm(t.ownerNext.due) : '', t.ownerDue ? 'bad' : 'good') +
       tile('cleaning', 'spark', 'Уборки', todo.length ? todo.length + ' не убрано' : t.cleanings.length ? 'всё убрано' : 'сегодня нет', '', todo.length ? 'warn' : 'good') +
       tile('money', 'wallet', 'Деньги', 'Касса', 'расходы и отчёт', '') + '</div>';
+    html += clashes.filter(function (c) { return !c.sure; }).map(clashCard).join('');
     var hot = [];
     todo.forEach(function (c) { if (c.inTime) hot.push(cleanRow(c, t.date)); });
     // Будущие неоплаченные брони горят только с дня заезда; до этого они видны в «Гостях».
@@ -967,11 +999,11 @@ function renderCalendar() {
       var own = c.bookings.filter(function (b) { return b.apt === a.apt; });
       var row = '<tr><th class="apt">' + esc(a.apt) + '</th>', nights = 0, revenue = 0, priced = 0;
       nightsIso.forEach(function (n, i) {
-        var b = own.filter(function (x) { return x.checkIn <= n && x.checkOut > n; })[0];
+        var on = own.filter(function (x) { return x.checkIn <= n && x.checkOut > n; }), b = on[0];
         if (!b) { row += '<td class="free' + (n === todayIso ? ' tcol' : '') + '" onclick="newBooking(\'' + a.apt + '\', \'' + n + '\')"></td>'; return; }
         nights++;
         if (b.price) { revenue += b.price; priced++; perNight[i] += b.price; }
-        row += '<td class="bk ' + (b.status !== 'Оплачено' ? 'st-booked' : b.paidUntil && n >= b.paidUntil ? 'st-booked' : 'st-paid') + (b.checkIn === n ? ' start' : '') + (n === todayIso ? ' tcol' : '') +
+        row += '<td class="bk ' + (b.status !== 'Оплачено' ? 'st-booked' : b.paidUntil && n >= b.paidUntil ? 'st-booked' : 'st-paid') + (b.checkIn === n ? ' start' : '') + (n === todayIso ? ' tcol' : '') + (on.length > 1 ? ' dbl' : '') +
           '" onclick="openBooking(' + b.id + ')">' + (b.price ? fmtK(b.price) : 'занято') + '</td>';
       });
       allNights += nights; allRevenue += revenue; allPriced += priced;
