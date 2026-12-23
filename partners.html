@@ -830,14 +830,14 @@ function renderToday() {
 // он откроет в браузере страницу t.me с подсказкой. Узнать, поставлена ли иконка, на iPhone нельзя — карточку убирают крестиком.
 // Если связи с Telegram нет, открываем ту же страницу сами (BOOT.bot — имя бота).
 function canHome() {
-  return (!!window.TelegramWebviewProxy || !!(window.BOOT && BOOT.bot)) && /iPhone|iPad|Macintosh|Android/i.test(navigator.userAgent) && !store.get('homeHidden');
+  return (!!window.TelegramWebviewProxy || !!(window.BOOT && BOOT.bot)) && /iPhone|iPad|Macintosh|Android/i.test(navigator.userAgent) && !store.get('homeHidden:' + (window.BOOT && BOOT.bot || ''));
 }
 function addHome() {
   haptic();
   if (window.TelegramWebviewProxy) TelegramWebviewProxy.postEvent('web_app_add_to_home_screen', '{}');
   else window.open((/iPhone|iPad|Macintosh/.test(navigator.userAgent) ? 'x-safari-https' : 'https') + '://t.me/' + BOOT.bot + '?startapp&addToHomeScreen', '_blank');
 }
-function hideHome() { store.set('homeHidden', '1'); var el = $('homeAdd'); if (el) el.remove(); }
+function hideHome() { store.set('homeHidden:' + (window.BOOT && BOOT.bot || ''), '1'); var el = $('homeAdd'); if (el) el.remove(); }
 
 function tile(tab, icon, title, big, sub, cls) {
   return '<button class="ptile" onclick="show(\'' + tab + '\')"><span class="ph">' + I(icon, 18) + title + '</span><b class="' + cls + '">' + big + '</b><span class="ps">' + sub + '</span></button>';
